@@ -84,6 +84,44 @@ To build OpenCode (Rune) from source or try `dev` desktop builds, see [`packages
 
 The install script installs OpenCode to `$HOME/.opencode/bin`.
 
+### TUI Copy Button & Prompt Context Menu (v2.6.7 Custom Build)
+
+This build adds two clipboard UX improvements to the OpenCode terminal UI (`@opencode/tui`):
+
+1. **Assistant Message Copy Button**:
+   - Displays a `▢ Copy` button in the footer of completed assistant messages (`packages/tui/src/routes/session/assistant-copy-button.tsx`).
+   - Copies the full assistant text content and verifies clipboard contents via `clipboard.read()` before showing the `"Copied!"` success toast.
+2. **Prompt Right-Click Context Menu**:
+   - Right-clicking inside the prompt editor (or its padded container) opens a pointer-positioned context menu (`packages/tui/src/component/prompt/prompt-context-menu.tsx`) with **Copy** and **Paste** only.
+   - **Copy** is disabled when no prompt text is selected and writes only the selected prompt text (expanding tracked paste chips) when active.
+   - **Paste** inserts clipboard text at the cursor or replaces selected text while preserving surrounding content, supporting English, Bangla, Unicode/emoji, and multiline text.
+   - Dismisses cleanly on `Esc`, `Ctrl+C`, clicking outside, or selecting an action, while preserving existing keyboard shortcuts, left-click selection, and mouse wheel scrolling.
+
+#### Building from Source & Global Installation
+
+Requires **Bun `^1.4.4`** (per `package.json`):
+
+```bash
+cd packages/cli
+OPENCODE_CHANNEL=latest OPENCODE_VERSION=2.6.7 \
+  bun run script/build.ts --single --skip-install --skip-web-ui --outdir=/tmp/opencode-global-build
+```
+
+Before replacing an existing global binary at `$HOME/.opencode/bin/opencode`, create a timestamped backup in `$HOME/Backups/` and install atomically so any running managed service inode stays intact:
+
+```bash
+cp -p "$HOME/.opencode/bin/opencode" "$HOME/Backups/opencode-v2.6.7-original-$(date +%Y%m%d-%H%M)"
+cp /tmp/opencode-global-build/cli-darwin-arm64/bin/opencode "$HOME/.opencode/bin/.opencode.tmp"
+chmod 755 "$HOME/.opencode/bin/.opencode.tmp"
+mv -f "$HOME/.opencode/bin/.opencode.tmp" "$HOME/.opencode/bin/opencode"
+```
+
+#### Known Limitations
+
+- **Channel & service port binding**: Preview builds default `OPENCODE_CHANNEL` to the Git branch name, which uses a separate database and service port; release builds for global replacement must set `OPENCODE_CHANNEL=latest OPENCODE_VERSION=2.6.7`.
+- **Large multiline pastes**: Pasting 3+ lines (or >150 characters) collapses into a `[Pasted ~N lines]` chip unless `prompt.paste` is `"full"`, and expands automatically on submit or copy.
+- **Terminal mouse support**: Right-click menu opening requires a terminal emulator with mouse reporting enabled (enabled by default in OpenCode TUI).
+
 ### Agents
 
 OpenCode includes two built-in agents you can switch between with the `Tab` key.

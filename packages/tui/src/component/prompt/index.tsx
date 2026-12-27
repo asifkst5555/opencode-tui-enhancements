@@ -22,6 +22,7 @@ import { Spinner } from "../spinner"
 import { useClient } from "../../context/client"
 import { useRoute } from "../../context/route"
 import { usePromptRef } from "../../context/prompt"
+import { PromptContextMenu } from "./prompt-context-menu"
 import { useSessionTabs } from "../../context/session-tabs"
 import { useEvent } from "../../context/event"
 import { editorSelectionKey, useEditorContext, type EditorSelection } from "../../context/editor"
@@ -216,6 +217,9 @@ export function Prompt(props: PromptProps) {
   let input: TextareaRenderable
   let anchor: BoxRenderable
   const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
+  const [contextMenuOpen, setContextMenuOpen] = createSignal(false)
+  const [contextMenuX, setContextMenuX] = createSignal(0)
+  const [contextMenuY, setContextMenuY] = createSignal(0)
 
   const enabled = useInteractivity()
   const disabled = () => props.disabled || !enabled()
@@ -1589,6 +1593,7 @@ export function Prompt(props: PromptProps) {
   }
 
   function pasteText(text: string, virtualText: string) {
+    if (input.hasSelection()) input.deleteSelection()
     const currentOffset = input.cursorOffset
     const extmarkStart = currentOffset
     const extmarkEnd = extmarkStart + measure(virtualText)
@@ -1720,6 +1725,51 @@ export function Prompt(props: PromptProps) {
       })
     }
     resetComposer()
+  }
+
+  function openContextMenu(r: MouseEvent) {
+    if (r.button !== 2) return false
+    r.preventDefault()
+    r.stopPropagation()
+    setContextMenuX(r.x)
+    setContextMenuY(r.y)
+    setContextMenuOpen(true)
+    return true
+  }
+
+  function contextMenuCopy() {
+    const range = input.getSelection()
+    if (!range || range.start === range.end) return
+    const selectedText = input.getSelectedText()
+    if (!selectedText) return
+    const clipboardText =
+      (input as TextareaRenderable & { getClipboardText?: (text: string) => string }).getClipboardText?.(selectedText) ??
+      selectedText
+    void clipboard
+      .write(clipboardText)
+      .then(() => {
+        toast.show({ message: "Copied!", variant: "success" })
+      })
+      .catch(() => {
+        toast.error("Failed to copy")
+      })
+  }
+
+  function contextMenuPaste() {
+    void clipboard
+      .read()
+      .then((content) => {
+        if (!content || !content.data) return
+        if (content.mime.startsWith("image/")) return
+        if (content.mime === "text/plain") {
+          void enqueuePaste(async (changed) => {
+            await pasteInputText(content.data, changed)
+          })
+        }
+      })
+      .catch(() => {
+        toast.error("Failed to paste")
+      })
   }
 
   // Keep the last resolved prompt display visible while destination catalogs load;
@@ -1885,6 +1935,10 @@ export function Prompt(props: PromptProps) {
             backgroundColor={promptBg()}
             flexGrow={1}
             width="100%"
+            onMouseDown={(r: MouseEvent) => {
+              if (disabled()) return
+              openContextMenu(r)
+            }}
           >
             <Show when={richMedia() && config.prompt?.image_preview !== false && draftMedia().length > 0}>
               <box
@@ -2051,6 +2105,7 @@ export function Prompt(props: PromptProps) {
                   r.preventDefault()
                   return
                 }
+                if (openContextMenu(r)) return
                 if (r.button !== 0) return
                 r.target?.focus()
                 const extmark = input.extmarks
@@ -2241,6 +2296,15 @@ export function Prompt(props: PromptProps) {
         skillStyleId={skillStyleId}
         hasSkill={(id) => store.prompt.skills?.some((skill) => skill.id === id) ?? false}
         promptPartTypeId={() => promptPartTypeId}
+      />
+      <PromptContextMenu
+        open={contextMenuOpen}
+        x={contextMenuX}
+        y={contextMenuY}
+        input={inputTarget()}
+        onClose={() => setContextMenuOpen(false)}
+        onCopy={contextMenuCopy}
+        onPaste={contextMenuPaste}
       />
     </>
   )
